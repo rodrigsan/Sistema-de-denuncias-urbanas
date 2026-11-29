@@ -1,9 +1,14 @@
 import dotenv from 'dotenv';
 
-// Carga .env en desarrollo. En produccion las variables se inyectan por el entorno.
-dotenv.config();
+// Carga .env solo fuera de modo testing. En modo testing no se carga .env para
+// evitar que DATABASE_URL o credenciales de desarrollo se filtrasen silenciosamente
+// como alternativa a DATABASE_URL_TEST.
+if (process.env.NODE_ENV !== 'testing') {
+  dotenv.config();
+}
 
 const REQUIRED_KEYS = ['DATABASE_URL', 'SESSION_SECRET'];
+const TEST_REQUIRED_KEYS = ['DATABASE_URL_TEST'];
 const PRODUCTION_REQUIRED_KEYS = [
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -58,23 +63,42 @@ function parseIntegerSetting(source, { key, defaultValue, min, max }) {
  * @param {NodeJS.ProcessEnv|Record<string,string|undefined>} source
  */
 export function loadEnv(source = process.env) {
-  const missing = REQUIRED_KEYS.filter((key) => {
-    const value = source[key];
-    return value === undefined || String(value).trim() === '';
-  });
+  const nodeEnv = source.NODE_ENV || 'development';
+  const isTesting = nodeEnv === 'testing';
+  const isProduction = nodeEnv === 'production';
 
-  if (missing.length > 0) {
-    // Solo se nombran las variables faltantes: nunca se imprimen sus valores.
-    const error = new Error(
-      `Configuracion invalida: faltan variables de entorno requeridas: ${missing.join(', ')}`
-    );
-    error.code = 'INVALID_CONFIG';
-    throw error;
+  if (isTesting) {
+    const missing = TEST_REQUIRED_KEYS.filter((key) => {
+      const value = source[key];
+      return value === undefined || String(value).trim() === '';
+    });
+
+    if (missing.length > 0) {
+      // Solo se nombran las variables faltantes: nunca se imprimen sus valores.
+      const error = new Error(
+        `Configuracion invalida: en NODE_ENV=testing faltan variables de entorno requeridas: ${missing.join(', ')}. ` +
+        'DATABASE_URL no se usa en pruebas.'
+      );
+      error.code = 'INVALID_CONFIG';
+      throw error;
+    }
+  } else {
+    const missing = REQUIRED_KEYS.filter((key) => {
+      const value = source[key];
+      return value === undefined || String(value).trim() === '';
+    });
+
+    if (missing.length > 0) {
+      // Solo se nombran las variables faltantes: nunca se imprimen sus valores.
+      const error = new Error(
+        `Configuracion invalida: faltan variables de entorno requeridas: ${missing.join(', ')}`
+      );
+      error.code = 'INVALID_CONFIG';
+      throw error;
+    }
   }
 
-  const nodeEnv = source.NODE_ENV || 'development';
   const sessionSecret = String(source.SESSION_SECRET);
-  const isProduction = nodeEnv === 'production';
 
   if (isProduction && sessionSecret === PLACEHOLDER_SECRET) {
     const error = new Error(
@@ -116,7 +140,10 @@ export function loadEnv(source = process.env) {
   return Object.freeze({
     NODE_ENV: nodeEnv,
     PORT: port,
-    DATABASE_URL: String(source.DATABASE_URL),
+    DATABASE_URL: isTesting
+      ? String(source.DATABASE_URL_TEST)
+      : String(source.DATABASE_URL),
+    IS_TESTING: isTesting,
     FRONTEND_ORIGIN: source.FRONTEND_ORIGIN || DEFAULT_FRONTEND_ORIGIN,
     SESSION_COOKIE_NAME: source.SESSION_COOKIE_NAME || DEFAULT_SESSION_COOKIE_NAME,
     SESSION_SECRET: sessionSecret,

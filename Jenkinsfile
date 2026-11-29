@@ -21,6 +21,22 @@ pipeline {
             }
         }
 
+        stage('Backend - node:test') {
+            steps {
+                withCredentials([
+                    string(credentialsId: 'jenkins-database-url-test', variable: 'DATABASE_URL_TEST'),
+                    string(credentialsId: 'jenkins-session-secret', variable: 'SESSION_SECRET'),
+                ]) {
+                    bat '''
+                        cd backend
+                        set TEST_DB_ALLOWED_DATABASES=denuncias_jenkins_test
+                        set TEST_DB_ALLOWED_USER=denuncias_jenkins_test
+                        npm test
+                    '''
+                }
+            }
+        }
+
         stage('Frontend - Vitest') {
             steps {
                 bat '''
@@ -33,10 +49,12 @@ pipeline {
             steps {
                 withCredentials([
                     string(credentialsId: 'jenkins-session-secret', variable: 'SESSION_SECRET'),
+                    string(credentialsId: 'jenkins-database-url-test', variable: 'DATABASE_URL_TEST'),
                 ]) {
                     bat '''
                         cd backend
-                        set DATABASE_URL=postgresql://test:test@localhost:5432/denuncias_test
+                        set TEST_DB_ALLOWED_DATABASES=denuncias_jenkins_test
+                        set TEST_DB_ALLOWED_USER=denuncias_jenkins_test
                         npm run test:bdd
                     '''
                 }

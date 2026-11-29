@@ -10,9 +10,9 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "test": "node --test \"tests/**/*.test.js\"",
+    "test": "node scripts/run-tests.mjs",
     "test:bdd": "cucumber-js bdd/features/*.feature --config bdd/cucumber.js",
-    "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reporter=text-summary node --test \"tests/**/*.test.js\"",
+    "test:coverage": "c8 --reporter=text --reporter=lcov --reporter=html --reporter=text-summary node scripts/run-tests.mjs",
     "lint": "eslint ."
   },
   "dependencies": {

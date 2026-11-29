@@ -3,7 +3,7 @@
 **Proyecto:** Sistema de Denuncias Ciudadanas — Municipio de Cercado, Cochabamba  
 **Objetivo:** Automatización de pruebas de calidad usando BDD, Cucumber y Jenkins  
 **Sistema operativo:** Windows 10  
-**Estado:** Etapa 2.2 — Ejecución exitosa de Jenkins y documentación actualizada  
+**Estado:** Etapa 2.3 — Ejecución de Vitest y reporte HTML publicados en Jenkins  
 **Fecha:** 18 de noviembre de 2026
 
 ---
@@ -157,14 +157,22 @@ El pipeline de Jenkins se ejecutó correctamente y finalizó con estado **SUCCES
 | **Checkout** | Descarga correcta del código fuente desde el repositorio GitHub (`https://github.com/rodrigsan/Sistema-de-denuncias-urbanas`) en la rama configurada. |
 | **Instalación de dependencias Backend** | Ejecución correcta de `npm ci` dentro de `backend/`, instalando todas las dependencias listadas en `package-lock.json`, incluyendo `@cucumber/cucumber` y `@cucumber/pretty-formatter`. |
 | **Ejecución BDD Cucumber** | Ejecución de `npm run test:bdd` dentro de `backend/`. Inyectó `SESSION_SECRET` desde credencial de Jenkins y estableció `DATABASE_URL` como valor de prueba. Cucumber leyó y ejecutó el escenario Gherkin correctamente. |
-| **Archivado de reportes** | Archivo `backend/bdd/reports/cucumber.json` guardado como artefacto del build para consulta posterior. |
+| **Frontend - Vitest** | Ejecución de `npm test -- --reporter=verbose` dentro de `frontend/`. Ejecutó 14 archivos de prueba con 87 pruebas, todas aprobadas. |
+| **Archivado de reportes** | Archivos `backend/bdd/reports/cucumber.json` y `backend/bdd/reports/cucumber.html` guardados como artefactos del build para consulta posterior. |
+| **Publicación de reporte HTML** | El reporte `backend/bdd/reports/cucumber.html` se publica directamente en la interfaz de Jenkins mediante el plugin **HTML Publisher**, disponible como pestaña dedicada sin necesidad de descarga manual. |
 
 **Resultado de Cucumber en Jenkins:**
 - 1 scenario (1 passed)
 - 7 steps (7 passed)
 - Reporte JSON generado en `backend/bdd/reports/cucumber.json` con estado `passed` en todos los pasos.
+- Reporte HTML generado en `backend/bdd/reports/cucumber.html` y publicado en la interfaz de Jenkins mediante HTML Publisher.
 
-El estado **SUCCESS** confirma que el pipeline completo funcionó de extremo a extremo: el código se descargó, las dependencias se instalaron, las pruebas BDD se ejecutaron y el reporte se archivó sin errores.
+**Resultado de Vitest en Jenkins:**
+- 14 archivos de prueba ejecutados.
+- 87 pruebas aprobadas, 0 fallidas.
+- Comando ejecutado: `npm test -- --reporter=verbose`.
+
+El estado **SUCCESS** confirma que el pipeline completo funcionó de extremo a extremo: el código se descargó, las dependencias se instalaron, las pruebas BDD se ejecutaron, los reportes JSON y HTML se generaron, se archivaron y el HTML se publicó en la interfaz de Jenkins.
 
 ---
 
@@ -206,6 +214,7 @@ Cada etapa del `Jenkinsfile`:
 | **Instalación de dependencias Backend** | Ejecuta `npm ci` dentro de `backend/` para instalar dependencias de forma reproducible usando `package-lock.json`. |
 | **Ejecución BDD Cucumber** | Ejecuta `npm run test:bdd` dentro de `backend/`. Inyecta `SESSION_SECRET` desde credencial de Jenkins y establece `DATABASE_URL` como valor de prueba. |
 | **Archivado de reportes** | Guarda `backend/bdd/reports/cucumber.json` y `backend/bdd/reports/cucumber.html` como artefactos del build para consulta posterior. |
+| **Publicación de reporte HTML** | Publica `backend/bdd/reports/cucumber.html` en la interfaz de Jenkins mediante el plugin HTML Publisher, disponible como pestaña dedicada sin necesidad de descarga manual. |
 | **Acciones posteriores** | En caso de fallo, imprime mensaje indicando que se revise la etapa fallida. Siempre imprime mensaje de finalización. |
 
 ---
@@ -229,8 +238,9 @@ Cada etapa del `Jenkinsfile`:
 | Ruta del reporte HTML | `backend/bdd/reports/cucumber.html` |
 | Contenido del reporte JSON | Estado `passed` en todos los pasos, con duraciones y ubicaciones de step definitions |
 | Contenido del reporte HTML | Reporte HTML de Cucumber con detalles de ejecución, generado junto al JSON en la misma corrida |
-| Resultado de Jenkins | `Finished: SUCCESS` (Build Now ejecutado correctamente en la primera ejecución) |
-| Evidencias pendientes | Captura de consola de Jenkins, captura del reporte HTML generado |
+| Resultado de Jenkins | `Finished: SUCCESS` (Build Now ejecutado correctamente en la primera ejecución; HTML Publisher publicó el reporte en la interfaz de Jenkins) |
+| Ejecución Vitest en Jenkins | `npm test -- --reporter=verbose` ejecutado exitosamente en `frontend/`; 14 archivos y 87 pruebas aprobadas |
+| Evidencias pendientes | Ninguna pendiente; todos los reportes (JSON y HTML) se generan, archivan y publican correctamente |
 
 ### Formatos de reporte generados
 
@@ -243,22 +253,7 @@ Se generan dos reportes simultáneamente en cada ejecución de Cucumber:
 
 **Archivado en Jenkins:** Ambos archivos se conservan como artefactos del build mediante `archiveArtifacts` en el stage 'Archivar reportes Cucumber' del Jenkinsfile. Están disponibles para descarga desde la interfaz de Jenkins.
 
-**Nota:** El reporte HTML se entrega como archivo artefacto descargable. Para visualizarlo directamente dentro de la interfaz de Jenkins (sin descarga) se utiliza el plugin **HTML Publisher**, que ya está instalado en este entorno.
-
-### Publicación del reporte HTML mediante HTML Publisher
-
-**¿Qué es HTML Publisher?**
-Es un plugin de Jenkins que permite publicar reportes HTML generados durante la ejecución de un pipeline, haciendo que estén disponibles directamente en la interfaz de Jenkins (pestaña de reporte) sin necesidad de descargar el archivo manualmente.
-
-**¿Por qué se utiliza?**
-Permite que cualquier miembro del equipo abra el reporte HTML de Cucumber desde Jenkins y vea los resultados de la ejecución de forma visual, navegando por los escenarios y pasos ejecutados, sin tener que descargar el archivo y abrirlo en un navegador externo.
-
-**Diferencia entre archivar y publicar un reporte:**
-
-| Acción | Qué hace | Cómo se accede |
-|--------|----------|----------------|
-| **Archivar** (`archiveArtifacts`) | Guarda el archivo como artefacto del build para descarga posterior. | Desde la página del build, sección de artefactos, descarga manual. |
-| **Publicar** (`publishHTML`) | Integra el reporte HTML en la interfaz de Jenkins como una pestaña dedicada. | Directamente desde el menú del build, sin descargar. |
+**Publicación en Jenkins:** El reporte HTML se publica directamente en la interfaz de Jenkins mediante el plugin **HTML Publisher** en el stage 'Publicar reporte HTML', disponible como pestaña dedicada sin necesidad de descarga manual.
 
 **Configuración utilizada en el Jenkinsfile:**
 
@@ -280,11 +275,8 @@ stage('Publicar reporte HTML') {
 **Ubicación del archivo HTML:**
 `backend/bdd/reports/cucumber.html`
 
-**Resultado de las pruebas locales:**
-El reporte HTML se genera correctamente junto al JSON en cada ejecución de `npm run test:bdd`, con contenido válido y no vacío (aproximadamente 951 KB).
-
-**Estado de la publicación en Jenkins:**
-Pendiente de validación. El stage `Publicar reporte HTML` está configurado en el Jenkinsfile, pero el usuario debe ejecutar "Build Now" en Jenkins para confirmar que el plugin HTML Publisher publica el reporte correctamente.
+**Resultado de las pruebas locales y en Jenkins:**
+El reporte HTML se genera correctamente junto al JSON en cada ejecución de `npm run test:bdd`, con contenido válido y no vacío (aproximadamente 951 KB). La publicación en Jenkins mediante HTML Publisher se validó exitosamente mediante "Build Now", quedando disponible como pestaña dedicada en la página del build.
 
 ---
 
@@ -329,12 +321,14 @@ Estos tres tipos de pruebas tienen propósitos distintos y no son equivalentes:
 - [x] Etapa 2: Preparación de Jenkins con Jenkinsfile compatible con Windows 10.
 - [x] Etapa 2.1: Diagnóstico de variables de entorno (`DATABASE_URL`, `SESSION_SECRET`).
 - [x] Etapa 2.2: Solución de variables de entorno en Jenkinsfile y creación de esta bitácora.
+- [x] Etapa 2.3: Publicación de reporte HTML mediante HTML Publisher en Jenkins.
 - [x] Ejecutar "Build Now" en Jenkins y validar SUCCESS del pipeline.
+- [x] Ejecutar "Build Now" en Jenkins y validar que HTML Publisher publique el reporte correctamente.
+- [x] Ejecutar "Build Now" en Jenkins y validar que Vitest ejecute las pruebas del frontend correctamente.
 - [x] Demostración controlada de fallo de una prueba BDD (cambio temporal de expectativa HTTP 200 a 404).
 - [x] Restaurar y volver a ejecutar el escenario health esperando HTTP 200; confirmar que vuelve a pasar.
 
 ### Planificadas (pendientes de aprobación)
-- [ ] Ejecutar "Build Now" en Jenkins y validar que HTML Publisher publique el reporte correctamente.
 - [ ] Agregar más escenarios BDD (creación de denuncias, moderación, reportes históricos, control de acceso).
 - [ ] Implementar step definitions para los nuevos escenarios.
 - [ ] Considerar Playwright para pruebas de navegador en una segunda iteración.
@@ -409,15 +403,16 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 - Repositorio GitHub configurado: completado.
 - Instalación automática de dependencias backend: completada.
 - Ejecución automatizada de BDD: completada.
-- Ejecución automatizada de pruebas generales de backend y frontend: pendiente.
+- Ejecución automatizada de pruebas frontend (Vitest): completada.
+- Ejecución automatizada de pruebas generales de backend: pendiente.
 **Estado general: parcial.**
 
 **FASE 5. Reportes y presentación:**
 - Reporte JSON de Cucumber: generado.
 - Archivado del JSON en Jenkins: completado.
+- Reporte HTML de Cucumber: generado.
+- Publicación del reporte HTML en Jenkins mediante HTML Publisher: completado.
 - Demostración local de ejecución exitosa y fallida: realizada.
-- Reporte HTML: pendiente.
-- Publicación del reporte HTML en Jenkins: pendiente.
 - Evidencias y preparación para presentación: parcial.
 
 ---
@@ -428,7 +423,7 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 2. **Jenkins inicia el pipeline:** completado.
 3. **Cucumber ejecuta escenarios Gherkin:** completado.
 4. **Se observan resultados exitosos y fallidos:** demostrado localmente (ejecución exitosa con SUCCESS y fallo intencional con HTTP 404).
-5. **Reporte HTML consultable desde Jenkins:** pendiente.
+5. **Reporte HTML consultable desde Jenkins:** completado (publicado mediante HTML Publisher).
 
 ---
 
@@ -446,7 +441,7 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 
 **Prioridad 3:** [COMPLETADA]
 - Generar un reporte HTML de Cucumber: completado.
-- Publicarlo como artefacto consultable en Jenkins: configurado en Jenkinsfile, pendiente de validación con "Build Now".
+- Publicarlo como artefacto consultable en Jenkins: completado (publicado mediante HTML Publisher y validado mediante "Build Now").
 
 **Prioridad 4:**
 - Evaluar la incorporación de Playwright para automatizar la interfaz.
@@ -455,11 +450,63 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 - Evaluar la ejecución de pruebas generales de backend y frontend en Jenkins, teniendo en cuenta los fallos y limitaciones ya identificados.
 
 ---
+## 17. Pruebas automatizadas del backend (node:test)
 
+### Hito alcanzado
+Se ejecutaron satisfactoriamente las 12 suites de pruebas de integración del backend (`node:test`) contra la base de datos exclusiva `denuncias_test`, con protección de base de datos implementada.
+
+### Base de datos de pruebas
+- Nombre: `denuncias_test` (base exclusiva, distinta de la base de desarrollo `prueba`).
+- Extensiones habilitadas: `postgis` y `pgcrypto`.
+- Usuario: `denuncias_test` (no superusuario, sin permisos para crear bases de datos).
+
+### Protección de base de datos
+- Archivo nuevo: `backend/tests/helpers/db-guard.js`.
+- Valida antes de cualquier escritura: nombre exacto de la base de datos, usuario conectado, que no sea superusuario, y que las extensiones `postgis` y `pgcrypto` estén habilitadas.
+- Consulta solo de lectura (`SELECT`); no puede modificar la base de datos.
+- Integración en las 12 suites:
+  - 9 suites vía `createTestHarness` en `backend/tests/helpers/fixtures.js` (guardia en `start()` antes de `createApp`).
+  - `backend/tests/database.test.js`: guardia en `before()`.
+  - `backend/tests/health.test.js`: guardia en `before()` antes de `createApp`.
+  - `backend/tests/config.test.js`: no conecta a PostgreSQL, no requiere guardia.
+- `backend/src/config/env.js`: en modo `NODE_ENV=testing` no carga `.env` ni usa `DATABASE_URL`; exige `DATABASE_URL_TEST` como única fuente de conexión.
+
+### Lanzador de pruebas
+- Archivo nuevo: `backend/scripts/run-tests.mjs`.
+- Fija `NODE_ENV=testing` antes de importar cualquier módulo del backend.
+- Exige `DATABASE_URL_TEST` (sin fallback silencioso a `DATABASE_URL` ni a `.env`).
+- Enumera los 12 archivos de pruebas en lugar de confiar en un glob de shell.
+- Ejecuta `node --test --test-concurrency=1` (secuencial).
+- Propaga el código de salida del proceso hijo.
+- Permite argumentos adicionales mediante `npm test -- <argumentos>`.
+
+### Scripts actualizados (`backend/package.json`)
+- `test`: `node scripts/run-tests.mjs`
+- `test:coverage`: `c8 ... node scripts/run-tests.mjs`
+
+### Resultado comprobado
+- 12 suites ejecutadas, 35 suites totales reportadas por node:test.
+- 136 pruebas aprobadas, 0 fallidas.
+- Tiempo aproximado: 10,35 segundos.
+- Cobertura con c8:
+  - Statements: 90,36 %
+  - Branches: 83,49 %
+  - Functions: 89,65 %
+  - Lines: 90,36 %
+- Reportes de cobertura generados en formatos text, lcov y HTML.
+
+### Pendientes
+- Integración en Jenkins: pendiente (no se ha modificado el Jenkinsfile).
+- Escenarios adicionales de Cucumber: pendientes.
+- Playwright para pruebas de navegador: pendiente.
+
+---
 ## Regla de mantenimiento
 
 Esta bitácora (`docs/QA-BDD-JENKINS.md`) es el documento oficial de la automatización de calidad. Cada cambio relevante en Cucumber, escenarios BDD, step definitions, Jenkinsfile, configuración de Jenkins, reportes o dependencias de testing debe registrarse aquí en la misma etapa del cambio, incluyendo: fecha, etapa, descripción, motivo técnico, archivos afectados, pruebas ejecutadas, resultado real y problemas pendientes. No se registrarán secretos, contraseñas ni tokens.
 
 ---
 
-**Estado actual:** Etapa 2.3 completada. Reporte HTML de Cucumber configurado para generación y publicación en Jenkins (pendiente de validación con "Build Now"). Jenkinsfile incluye stage `Publicar reporte HTML` con plugin HTML Publisher. Ambos reportes (JSON y HTML) se generan localmente con éxito. Reporte JSON archivado. Experimento de fallo controlado documentado. Hoja de ruta priorizada definida (prioridades 1 a 5). Bitácora actualizada.
+**Estado actual:** Etapa 2.3 completada. Vitest se ejecuta en Jenkins (`npm test -- --reporter=verbose`) con 14 archivos y 87 pruebas aprobadas. Reporte HTML de Cucumber generado, archivado y publicado en Jenkins mediante HTML Publisher (validado mediante "Build Now"). Jenkinsfile incluye stage `Frontend - Vitest` y stage `Publicar reporte HTML` con plugin HTML Publisher. Ambos reportes (JSON y HTML) se generan y archivan correctamente; el HTML se visualiza directamente en la interfaz de Jenkins. Experimento de fallo controlado documentado. Hoja de ruta priorizada definida (prioridades 1 a 5). Bitácora actualizada.
+
+Pruebas automatizadas del backend (node:test): 12 suites ejecutadas localmente contra `denuncias_test` con protección de base de datos mediante `db-guard.js` y lanzador `run-tests.mjs` (ejecución secuencial `--test-concurrency=1`). Resultado: 136 pruebas aprobadas, 0 fallidas, 35 suites, aproximadamente 10,35 segundos. Cobertura con c8: statements 90,36 %, branches 83,49 %, functions 89,65 %, lines 90,36 %. Reportes de cobertura generados en formatos text, lcov y HTML. Integración en Jenkins: pendiente. Escenarios adicionales de Cucumber: pendientes.

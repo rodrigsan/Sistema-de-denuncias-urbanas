@@ -8,6 +8,7 @@ import { env } from '../../src/config/env.js';
 import { createApp } from '../../src/app.js';
 import { createGoogleOAuthService } from '../../src/services/google-oauth.service.js';
 import { CookieJar, parseSignedCookieValue, listenApp } from './test-app.js';
+import { assertTestDatabase } from './db-guard.js';
 
 const OpenLocationCode = OpenLocationCodeModule.OpenLocationCode ?? OpenLocationCodeModule;
 const olc = new OpenLocationCode();
@@ -123,6 +124,9 @@ export function createTestHarness({ db }) {
   let baseUrl = null;
 
   async function start() {
+    // Guardia de identidad de la base de datos: valida antes de cualquier escritura.
+    await assertTestDatabase(db);
+
     const app = createApp({ db, config: testConfig, google: fakeGoogle });
     ({ server, baseUrl } = await listenApp(app));
     return { server, baseUrl };
