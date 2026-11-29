@@ -3,8 +3,8 @@
 **Proyecto:** Sistema de Denuncias Ciudadanas — Municipio de Cercado, Cochabamba  
 **Objetivo:** Automatización de pruebas de calidad usando BDD, Cucumber y Jenkins  
 **Sistema operativo:** Windows 10  
-**Estado:** Etapa 2.3 — Ejecución de Vitest y reporte HTML publicados en Jenkins  
-**Fecha:** 18 de noviembre de 2026
+**Estado:** Etapa 2.4 — Integración de pruebas backend (node:test) validada en Jenkins con `Finished: SUCCESS`  
+**Fecha:** 28 de noviembre de 2026
 
 ---
 
@@ -139,6 +139,40 @@ El primer escenario verifica el endpoint de salud (`GET /api/v1/health`) porque:
 - Resultado de Cucumber en Jenkins: 1 scenario (1 passed), 7 steps (7 passed).
 - Reporte `cucumber.json` archivado como artefacto del build.
 
+### Etapa 2.4 — Integración de pruebas backend (node:test) en Jenkins
+
+**Archivos modificados:**
+- `Jenkinsfile` — Nueva etapa `Backend - node:test` después de `Instalar dependencias Backend`; etapa `Ejecutar pruebas BDD Cucumber` migrada de `DATABASE_URL` hardcodeado a `DATABASE_URL_TEST`.
+- `backend/src/config/env.js` — En modo `NODE_ENV=testing` no carga `.env` ni usa `DATABASE_URL`; exige `DATABASE_URL_TEST`.
+- `backend/package.json` — Scripts `test` y `test:coverage` delegan en el lanzador `run-tests.mjs`.
+- `backend/tests/helpers/fixtures.js`, `backend/tests/database.test.js`, `backend/tests/health.test.js` — Integración del guardia de base de datos.
+- `backend/.env.example` — Documentación de `DATABASE_URL_TEST`, `TEST_DB_ALLOWED_DATABASES` y `TEST_DB_ALLOWED_USER`.
+
+**Archivos creados:**
+- `backend/scripts/run-tests.mjs` — Lanzador de pruebas backend (fuerza `NODE_ENV=testing`, exige `DATABASE_URL_TEST`, ejecuta `node --test --test-concurrency=1`).
+- `backend/tests/helpers/db-guard.js` — Guardia de identidad de la base de datos de pruebas (consulta solo de lectura).
+
+**Base de datos exclusiva para Jenkins:**
+- Nombre: `denuncias_jenkins_test` (exclusiva de CI, separada de `denuncias_test` usada en local y de la base de desarrollo `prueba`).
+- Usuario: `denuncias_jenkins_test` (no superusuario).
+- Extensiones habilitadas: `postgis` y `pgcrypto`.
+
+**Credenciales utilizadas por el pipeline:**
+- `jenkins-database-url-test` → variable `DATABASE_URL_TEST`.
+- `jenkins-session-secret` → variable `SESSION_SECRET`.
+- Variables de seguridad fijadas en la etapa: `TEST_DB_ALLOWED_DATABASES=denuncias_jenkins_test` y `TEST_DB_ALLOWED_USER=denuncias_jenkins_test`.
+
+**Commit publicado en GitHub:**
+- `d282dab3b53ce3503c146e2cf1a56c20645b4be5` — "Integrar pruebas backend y protección de BD en Jenkins".
+
+**Resultado real de la ejecución en Jenkins:**
+- Jenkins descargó exactamente ese commit y ejecutó las siete etapas del pipeline.
+- `Backend - node:test`: 136 pruebas aprobadas, 35 suites, 0 fallos, 0 canceladas, 0 omitidas, aproximadamente 13,44 segundos.
+- `Frontend - Vitest`: 14 archivos de prueba y 87 pruebas aprobadas, 0 fallos, aproximadamente 16,25 segundos.
+- `Ejecutar pruebas BDD Cucumber`: 1 escenario aprobado, 7 steps aprobados, 0 fallos.
+- Archivado de reportes y publicación del reporte HTML: ejecutados correctamente.
+- Resultado final: `Finished: SUCCESS`.
+
 ---
 
 ## 5. Resultado de la primera ejecución exitosa de Jenkins
@@ -184,7 +218,9 @@ proyecto_denuncias/
 ├── docs/
 │   └── QA-BDD-JENKINS.md                    # Esta bitácora
 ├── backend/
-│   ├── package.json                         # Incluye script test:bdd y dependencias Cucumber
+│   ├── package.json                         # Incluye scripts test, test:coverage y test:bdd
+│   ├── scripts/
+│   │   └── run-tests.mjs                    # Lanzador secuencial de pruebas node:test
 │   ├── bdd/
 │   │   ├── features/
 │   │   │   └── health.feature               # Escenario Gherkin
@@ -197,7 +233,10 @@ proyecto_denuncias/
 │   │       └── cucumber.json                # Reporte JSON generado
 │   ├── src/
 │   │   └── config/env.js                    # Validación de variables de entorno
-│   └── tests/                               # Pruebas existentes (node:test) — no modificadas
+│   └── tests/                               # Pruebas backend con node:test y guardia de BD
+│       └── helpers/
+│           ├── db-guard.js                  # Guardia de identidad de la base de pruebas
+│           └── fixtures.js                  # Harness compartido de pruebas de integración
 └── frontend/
     └── ...                                  # Sin cambios en esta etapa
 ```
@@ -212,7 +251,8 @@ Cada etapa del `Jenkinsfile`:
 |-------|-------------|
 | **Checkout** | Descarga el código fuente desde el repositorio GitHub configurado. |
 | **Instalación de dependencias Backend** | Ejecuta `npm ci` dentro de `backend/` para instalar dependencias de forma reproducible usando `package-lock.json`. |
-| **Ejecución BDD Cucumber** | Ejecuta `npm run test:bdd` dentro de `backend/`. Inyecta `SESSION_SECRET` desde credencial de Jenkins y establece `DATABASE_URL` como valor de prueba. |
+| **Backend - node:test** | Ejecuta `npm test` dentro de `backend/` mediante el lanzador `scripts/run-tests.mjs`, que aplica `node --test --test-concurrency=1`. Inyecta `DATABASE_URL_TEST` y `SESSION_SECRET` desde credenciales de Jenkins y restringe la base de datos a `denuncias_jenkins_test` mediante `TEST_DB_ALLOWED_DATABASES` y `TEST_DB_ALLOWED_USER`. |
+| **Ejecución BDD Cucumber** | Ejecuta `npm run test:bdd` dentro de `backend/`. Inyecta `SESSION_SECRET` y `DATABASE_URL_TEST` desde credenciales de Jenkins y establece `TEST_DB_ALLOWED_DATABASES` y `TEST_DB_ALLOWED_USER` para la base `denuncias_jenkins_test`. |
 | **Archivado de reportes** | Guarda `backend/bdd/reports/cucumber.json` y `backend/bdd/reports/cucumber.html` como artefactos del build para consulta posterior. |
 | **Publicación de reporte HTML** | Publica `backend/bdd/reports/cucumber.html` en la interfaz de Jenkins mediante el plugin HTML Publisher, disponible como pestaña dedicada sin necesidad de descarga manual. |
 | **Acciones posteriores** | En caso de fallo, imprime mensaje indicando que se revise la etapa fallida. Siempre imprime mensaje de finalización. |
@@ -240,6 +280,8 @@ Cada etapa del `Jenkinsfile`:
 | Contenido del reporte HTML | Reporte HTML de Cucumber con detalles de ejecución, generado junto al JSON en la misma corrida |
 | Resultado de Jenkins | `Finished: SUCCESS` (Build Now ejecutado correctamente en la primera ejecución; HTML Publisher publicó el reporte en la interfaz de Jenkins) |
 | Ejecución Vitest en Jenkins | `npm test -- --reporter=verbose` ejecutado exitosamente en `frontend/`; 14 archivos y 87 pruebas aprobadas |
+| Ejecución node:test en Jenkins | `npm test` ejecutado mediante `scripts/run-tests.mjs` en `backend/`; 136 pruebas aprobadas, 0 fallidas, 0 canceladas, 0 omitidas, 35 suites, aproximadamente 13,44 segundos, contra la base `denuncias_jenkins_test` |
+| Resultado del build de integración | `Finished: SUCCESS` en las siete etapas del pipeline con el commit `d282dab3b53ce3503c146e2cf1a56c20645b4be5` |
 | Evidencias pendientes | Ninguna pendiente; todos los reportes (JSON y HTML) se generan, archivan y publican correctamente |
 
 ### Formatos de reporte generados
@@ -327,11 +369,15 @@ Estos tres tipos de pruebas tienen propósitos distintos y no son equivalentes:
 - [x] Ejecutar "Build Now" en Jenkins y validar que Vitest ejecute las pruebas del frontend correctamente.
 - [x] Demostración controlada de fallo de una prueba BDD (cambio temporal de expectativa HTTP 200 a 404).
 - [x] Restaurar y volver a ejecutar el escenario health esperando HTTP 200; confirmar que vuelve a pasar.
+- [x] Etapa 2.4: Integración de las pruebas backend (node:test) en Jenkins con base de datos exclusiva `denuncias_jenkins_test`.
+- [x] Ejecutar "Build Now" en Jenkins y validar que la etapa `Backend - node:test` ejecute las 12 suites (136 pruebas aprobadas, 0 fallos) con protección de base de datos.
+- [x] Ejecutar "Build Now" en Jenkins y validar que Frontend Vitest (87 pruebas) y Cucumber (1 escenario, 7 steps) sigan pasando dentro del mismo pipeline (`Finished: SUCCESS`).
 
 ### Planificadas (pendientes de aprobación)
 - [ ] Agregar más escenarios BDD (creación de denuncias, moderación, reportes históricos, control de acceso).
 - [ ] Implementar step definitions para los nuevos escenarios.
 - [ ] Considerar Playwright para pruebas de navegador en una segunda iteración.
+- [ ] Evaluar las vulnerabilidades reportadas por `npm ci` (5 moderadas y 2 altas en backend, 1 alta en frontend); no se ejecutó `npm audit fix`.
 
 ---
 
@@ -381,8 +427,8 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 - Revisión de los fallos de pruebas existentes: realizada en auditorías anteriores.
 - Verificación de scripts npm: realizada.
 - Revisión de configuración Git: realizada.
-- Preparación de una base de datos exclusiva para testing: pendiente.
-**Estado general: parcial.**
+- Preparación de una base de datos exclusiva para testing: completada (`denuncias_test` para ejecución local y `denuncias_jenkins_test` para Jenkins).
+**Estado general: completada.**
 
 **FASE 2. BDD con Cucumber:**
 - Instalación de Cucumber para JavaScript: completada.
@@ -404,8 +450,8 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 - Instalación automática de dependencias backend: completada.
 - Ejecución automatizada de BDD: completada.
 - Ejecución automatizada de pruebas frontend (Vitest): completada.
-- Ejecución automatizada de pruebas generales de backend: pendiente.
-**Estado general: parcial.**
+- Ejecución automatizada de pruebas generales de backend (node:test): completada (etapa `Backend - node:test`, 136 pruebas aprobadas, 0 fallos, validación real con `Finished: SUCCESS`).
+**Estado general: completada.**
 
 **FASE 5. Reportes y presentación:**
 - Reporte JSON de Cucumber: generado.
@@ -446,8 +492,10 @@ Esto confirma que, una vez restaurada la expectativa original (HTTP 200), el esc
 **Prioridad 4:**
 - Evaluar la incorporación de Playwright para automatizar la interfaz.
 
-**Prioridad 5:**
-- Evaluar la ejecución de pruebas generales de backend y frontend en Jenkins, teniendo en cuenta los fallos y limitaciones ya identificados.
+**Prioridad 5:** [COMPLETADA]
+- Evaluar la ejecución de pruebas generales de backend y frontend en Jenkins, teniendo en cuenta los fallos y limitaciones ya identificados: completado.
+- La evaluación concluded en la etapa `Backend - node:test` del pipeline, con ejecución secuencial, base de datos exclusiva `denuncias_jenkins_test` y protección mediante `db-guard.js`.
+- Validación real: 136 pruebas backend aprobadas, 87 pruebas frontend aprobadas y 1 escenario BDD (7 steps) aprobado, con `Finished: SUCCESS` en las siete etapas.
 
 ---
 ## 17. Pruebas automatizadas del backend (node:test)
@@ -484,7 +532,7 @@ Se ejecutaron satisfactoriamente las 12 suites de pruebas de integración del ba
 - `test`: `node scripts/run-tests.mjs`
 - `test:coverage`: `c8 ... node scripts/run-tests.mjs`
 
-### Resultado comprobado
+### Resultado comprobado (ejecución local contra `denuncias_test`)
 - 12 suites ejecutadas, 35 suites totales reportadas por node:test.
 - 136 pruebas aprobadas, 0 fallidas.
 - Tiempo aproximado: 10,35 segundos.
@@ -495,18 +543,81 @@ Se ejecutaron satisfactoriamente las 12 suites de pruebas de integración del ba
   - Lines: 90,36 %
 - Reportes de cobertura generados en formatos text, lcov y HTML.
 
+### Integración en Jenkins (validada)
+- Etapa nueva `Backend - node:test` en el `Jenkinsfile`, ubicada después de `Instalar dependencias Backend`.
+- Comando ejecutado en Jenkins: `npm test` (el lanzador `scripts/run-tests.mjs` aplica `--test-concurrency=1` internamente).
+- Credenciales inyectadas por Jenkins: `jenkins-database-url-test` → `DATABASE_URL_TEST`; `jenkins-session-secret` → `SESSION_SECRET`.
+- Variables de seguridad fijadas en la etapa: `TEST_DB_ALLOWED_DATABASES=denuncias_jenkins_test` y `TEST_DB_ALLOWED_USER=denuncias_jenkins_test`.
+- Base de datos utilizada en Jenkins: `denuncias_jenkins_test`, exclusiva de CI y separada de `denuncias_test` (local) y de la base de desarrollo `prueba`.
+- La etapa Cucumber se migró de `DATABASE_URL` hardcodeado a `DATABASE_URL_TEST`, usando las mismas credenciales y variables de seguridad.
+- Commit publicado en GitHub: `d282dab3b53ce3503c146e2cf1a56c20645b4be5` — "Integrar pruebas backend y protección de BD en Jenkins".
+- Resultado real en Jenkins: 136 pruebas aprobadas, 0 fallidas, 0 canceladas, 0 omitidas, 35 suites, aproximadamente 13,44 segundos.
+
 ### Pendientes
-- Integración en Jenkins: pendiente (no se ha modificado el Jenkinsfile).
 - Escenarios adicionales de Cucumber: pendientes.
 - Playwright para pruebas de navegador: pendiente.
+- Vulnerabilidades reportadas por `npm ci` (5 moderadas y 2 altas en backend, 1 alta en frontend): pendientes de evaluación; no se ejecutó `npm audit fix`.
 
 ---
+
+## 18. Validación de la integración completa de pruebas en Jenkins
+
+Se validó por primera vez en Jenkins la ejecución conjunta de las tres suites de pruebas del proyecto — backend (`node:test`), frontend (Vitest) y BDD (Cucumber) — junto con las etapas de archivado y publicación de reportes.
+
+**Commit validado:**
+
+| Campo | Valor |
+|-------|-------|
+| Commit | `d282dab3b53ce3503c146e2cf1a56c20645b4be5` |
+| Mensaje | `Integrar pruebas backend y protección de BD en Jenkins` |
+| Repositorio | GitHub público: https://github.com/rodrigsan/Sistema-de-denuncias-urbanas |
+| Resultado final | `Finished: SUCCESS` |
+| Número de build | No verificado; por esa razón no se consigna en esta bitácora |
+
+**Detalle por etapa:**
+
+| # | Etapa | Resultado real |
+|---|-------|----------------|
+| 1 | Checkout | Jenkins descargó exactamente el commit indicado desde GitHub. |
+| 2 | Instalar dependencias Backend | `npm ci` completado. 313 paquetes instalados. Se reportaron 7 vulnerabilidades: 5 moderadas y 2 altas. |
+| 3 | Backend - node:test | 136 pruebas aprobadas, 35 suites, 0 fallos, 0 canceladas, 0 omitidas. Duración aproximada: 13,44 segundos. |
+| 4 | Frontend - Vitest | 14 archivos de prueba y 87 pruebas aprobadas, 0 fallos. Duración aproximada: 16,25 segundos. |
+| 5 | Ejecutar pruebas BDD Cucumber | 1 escenario aprobado, 7 steps aprobados, 0 fallos. |
+| 6 | Archivar reportes Cucumber | Etapa ejecutada correctamente. |
+| 7 | Publicar reporte HTML | HTML Publisher ejecutado correctamente; reporte publicado en Jenkins. |
+
+**Detalle de la etapa `Backend - node:test`:**
+- Comando ejecutado: `npm test` dentro de `backend/`, que invoca el lanzador `scripts/run-tests.mjs`.
+- El lanzador fijó `NODE_ENV=testing`, generó un `SESSION_SECRET` efímero en caso de no estar definido y ejecutó `node --test --test-concurrency=1`.
+- Jenkins inyectó `DATABASE_URL_TEST` desde la credencial `jenkins-database-url-test` y `SESSION_SECRET` desde la credencial `jenkins-session-secret`.
+- La etapa fijó `TEST_DB_ALLOWED_DATABASES=denuncias_jenkins_test` y `TEST_DB_ALLOWED_USER=denuncias_jenkins_test`, de modo que el guardia `db-guard.js` solo admite esa base y ese usuario.
+- La base de datos efectiva fue `denuncias_jenkins_test`, exclusiva de Jenkins y separada de `denuncias_test` (local) y de la base de desarrollo `prueba`.
+
+**Detalle de la etapa `Frontend - Vitest`:**
+- Comando ejecutado: `npm test -- --reporter=verbose` dentro de `frontend/`.
+- Resultado: 14 archivos de prueba, 87 pruebas aprobadas, 0 fallos. Duración aproximada: 16,25 segundos.
+- Durante la instalación se reportó 1 vulnerabilidad alta.
+
+**Detalle de la etapa `Ejecutar pruebas BDD Cucumber`:**
+- La etapa se migró del `DATABASE_URL` hardcodeado a `DATABASE_URL_TEST`, usando las mismas credenciales y variables de seguridad que la etapa de backend.
+- Resultado: 1 escenario aprobado, 7 steps aprobados, 0 fallos.
+
+**Observaciones del build:**
+- Aparecieron advertencias de React `act(...)` en algunas pruebas de Vitest; no provocaron fallos y no constituyen errores del pipeline.
+- Cucumber cambió automáticamente el formateador de `progress-bar` a `progress` porque Jenkins no dispone de terminal interactiva; es un comportamiento esperado en entornos de CI.
+- No se ejecutó `npm audit fix`; las vulnerabilidades reportadas por `npm ci` quedan pendientes de evaluación.
+- No se registró el número de build ni la fecha exacta de esta ejecución.
+
+**Conclusión:** La integración de pruebas backend (node:test) en Jenkins quedó validada satisfactoriamente dentro del pipeline completo, junto con Vitest y Cucumber, con `Finished: SUCCESS` en las siete etapas del pipeline.
+
+---
+
 ## Regla de mantenimiento
 
 Esta bitácora (`docs/QA-BDD-JENKINS.md`) es el documento oficial de la automatización de calidad. Cada cambio relevante en Cucumber, escenarios BDD, step definitions, Jenkinsfile, configuración de Jenkins, reportes o dependencias de testing debe registrarse aquí en la misma etapa del cambio, incluyendo: fecha, etapa, descripción, motivo técnico, archivos afectados, pruebas ejecutadas, resultado real y problemas pendientes. No se registrarán secretos, contraseñas ni tokens.
 
 ---
 
-**Estado actual:** Etapa 2.3 completada. Vitest se ejecuta en Jenkins (`npm test -- --reporter=verbose`) con 14 archivos y 87 pruebas aprobadas. Reporte HTML de Cucumber generado, archivado y publicado en Jenkins mediante HTML Publisher (validado mediante "Build Now"). Jenkinsfile incluye stage `Frontend - Vitest` y stage `Publicar reporte HTML` con plugin HTML Publisher. Ambos reportes (JSON y HTML) se generan y archivan correctamente; el HTML se visualiza directamente en la interfaz de Jenkins. Experimento de fallo controlado documentado. Hoja de ruta priorizada definida (prioridades 1 a 5). Bitácora actualizada.
+**Estado actual:** Etapa 2.4 completada. Jenkins validó por primera vez la integración completa de pruebas con `Finished: SUCCESS` en las siete etapas del pipeline, usando el commit `d282dab3b53ce3503c146e2cf1a56c20645b4be5` ("Integrar pruebas backend y protección de BD en Jenkins"), publicado en GitHub. La nueva etapa `Backend - node:test` ejecutó `npm test` mediante el lanzador `scripts/run-tests.mjs` contra la base exclusiva `denuncias_jenkins_test`, inyectando `DATABASE_URL_TEST` y `SESSION_SECRET` desde credenciales y restringiendo el guardia de BD con `TEST_DB_ALLOWED_DATABASES` y `TEST_DB_ALLOWED_USER`: 136 pruebas aprobadas, 0 fallidas, 0 canceladas, 0 omitidas, 35 suites, aproximadamente 13,44 segundos. Frontend Vitest: 14 archivos y 87 pruebas aprobadas, 0 fallos, aproximadamente 16,25 segundos. Cucumber: 1 escenario y 7 steps aprobados. Archivado de reportes y publicación del reporte HTML mediante HTML Publisher ejecutados correctamente. Se mantienen como pendientes la ampliación de escenarios Cucumber, la evaluación de Playwright E2E y la evaluación de las vulnerabilidades reportadas por `npm ci` (5 moderadas y 2 altas en backend, 1 alta en frontend), sin haber ejecutado `npm audit fix`.
 
-Pruebas automatizadas del backend (node:test): 12 suites ejecutadas localmente contra `denuncias_test` con protección de base de datos mediante `db-guard.js` y lanzador `run-tests.mjs` (ejecución secuencial `--test-concurrency=1`). Resultado: 136 pruebas aprobadas, 0 fallidas, 35 suites, aproximadamente 10,35 segundos. Cobertura con c8: statements 90,36 %, branches 83,49 %, functions 89,65 %, lines 90,36 %. Reportes de cobertura generados en formatos text, lcov y HTML. Integración en Jenkins: pendiente. Escenarios adicionales de Cucumber: pendientes.
+Pruebas automatizadas del backend (node:test): 12 suites de integración con protección de base de datos mediante `db-guard.js` y lanzador `run-tests.mjs` (ejecución secuencial `--test-concurrency=1`). Integración en Jenkins: completada y validada (`Finished: SUCCESS`). Cobertura con c8 medida en la ejecución local previa: statements 90,36 %, branches 83,49 %, functions 89,65 %, lines 90,36 %. Reportes de cobertura generados en formatos text, lcov y HTML. Escenarios adicionales de Cucumber: pendientes. Playwright: pendiente.
