@@ -374,10 +374,10 @@ Estos tres tipos de pruebas tienen propósitos distintos y no son equivalentes:
 - [x] Ejecutar "Build Now" en Jenkins y validar que Frontend Vitest (87 pruebas) y Cucumber (1 escenario, 7 steps) sigan pasando dentro del mismo pipeline (`Finished: SUCCESS`).
 
 ### Planificadas (pendientes de aprobación)
-- [ ] Integrar en Jenkins los cuatro escenarios BDD de negocio implementados localmente (Etapa 2 de la hoja de ruta reducida).
-- [ ] Verificar en Jenkins que los cinco escenarios BDD (health + 4 de negocio) sigan pasando tras la integración con `run-bdd.mjs`.
+- [x] Integrar en Jenkins los cuatro escenarios BDD de negocio implementados localmente (Etapa 2 de la hoja de ruta reducida).
+- [x] Verificar en Jenkins que los cinco escenarios BDD (health + 4 de negocio) sigan pasando tras la integración con `run-bdd.mjs`.
 - [ ] Considerar Playwright para pruebas de navegador en una segunda iteración (Etapa 3 de la hoja de ruta reducida).
-- [ ] Evaluar las vulnerabilidades reportadas por `npm ci` (5 moderadas y 2 altas en backend, 1 alta en frontend); no se ejecutó `npm audit fix`.
+- [ ] Evaluar las vulnerabilidades reportadas por `npm ci`; no se ejecutó `npm audit fix`.
 
 ---
 
@@ -641,8 +641,9 @@ Se validó por primera vez en Jenkins la ejecución conjunta de las tres suites 
 - Fecha de modificación de reportes: 29/11/2026 a las 15:42:26.
 
 **Alcance y limitaciones:**
-- Estos resultados corresponden a ejecución local; no se afirma que los cuatro escenarios nuevos ya se ejecuten en Jenkins.
-- El pipeline Jenkins conserva su resultado exitoso previamente documentado (`Finished: SUCCESS`), pero todavía no se ha vuelto a verificar con esta nueva implementación BDD.
+- Estos resultados se ejecutaron localmente y posteriormente se verificaron en Jenkins (Build #14, commit `2465294b96ce43f67502c715e1b41d4fea3e1bbc`).
+- Los cuatro escenarios nuevos se ejecutaron en Jenkins como parte del pipeline completo de siete etapas.
+- El pipeline Jenkins conserva su resultado exitoso (`Finished: SUCCESS`) con la ampliación de escenarios BDD.
 - Playwright no está implementado; queda pendiente como Etapa 3.
 - No se modificaron las 136 pruebas backend ni las 87 pruebas frontend.
 - No se modificó Jenkinsfile ni se introdujeron bypasses de autenticación.
@@ -652,6 +653,49 @@ Se validó por primera vez en Jenkins la ejecución conjunta de las tres suites 
 - Etapa 2 (Integración en Jenkins de los nuevos escenarios BDD): pendiente de nueva verificación.
 - Etapa 3 (Playwright E2E): pendiente.
 - Etapa 4 (Integración de Playwright en Jenkins): pendiente de nueva verificación.
+
+
+## 20. Validación del Build #14 — Integración de escenarios BDD de negocio
+
+Se validó en Jenkins la ejecución conjunta de las tres suites de pruebas del proyecto — backend (node:test), frontend (Vitest) y BDD (Cucumber) — junto con las etapas de archivado y publicación de reportes, usando el commit `2465294b96ce43f67502c715e1b41d4fea3e1bbc`.
+
+**Commit validado:**
+
+| Campo | Valor |
+|-------|-------|
+| Commit | `2465294b96ce43f67502c715e1b41d4fea3e1bbc` |
+| Mensaje | `Ampliar escenarios BDD de negocio y preparar ejecución segura` |
+| Repositorio | GitHub público: https://github.com/rodrigsan/Sistema-de-denuncias-urbanas |
+| Resultado final | `Finished: SUCCESS` |
+| Número de build | 14 |
+
+**Detalle por etapa:**
+
+| # | Etapa | Resultado real |
+|---|-------|----------------|
+| 1 | Checkout | Jenkins descargó exactamente el commit `2465294` desde GitHub. |
+| 2 | Instalar dependencias Backend | `npm ci` completado en `backend/`. |
+| 3 | Backend - node:test | 136 pruebas aprobadas, 0 fallos. |
+| 4 | Frontend - Vitest | 14 archivos de prueba y 87 pruebas aprobadas, 0 fallos. |
+| 5 | Ejecutar pruebas BDD Cucumber | 5 escenarios aprobados, 19 steps aprobados, 0 fallos. |
+| 6 | Archivar reportes Cucumber | Etapa ejecutada correctamente. |
+| 7 | Publicar reporte HTML | HTML Publisher ejecutado correctamente; reporte publicado en Jenkins. |
+
+**Escenarios BDD ejecutados en Jenkins:**
+
+| Escenario | Resultado | Endpoints verificados |
+|-----------|-----------|----------------------|
+| Check the health endpoint | Aprobado (200) | `GET /api/v1/health` |
+| Ciudadano sin alias no puede registrar una denuncia | Aprobado (409 `ALIAS_REQUIRED`) | `POST /api/v1/complaints` |
+| Ciudadano con alias registra una denuncia válida en gracia | Aprobado (201 `GRACE_PERIOD`) | `POST /api/v1/complaints` |
+| Ciudadano solo ve sus propias denuncias en Mis Denuncias | Aprobado (200) | `POST /api/v1/complaints`, `GET /api/v1/citizens/complaints` |
+| Usuario sin rol de moderación no puede aprobar denuncias | Aprobado (403 `FORBIDDEN`) | `POST /api/v1/complaints`, `POST /api/v1/moderation/complaints/:id/approve` |
+
+**Advertencias no bloqueantes observadas:**
+- Advertencias de React `act(...)` en algunas pruebas de Vitest; no provocaron fallos y no constituyen errores del pipeline.
+- No se ejecutó `npm audit fix`; las vulnerabilidades reportadas por `npm ci` quedan pendientes de evaluación.
+
+**Conclusión:** La integración de los nuevos escenarios BDD de negocio en Jenkins quedó validada satisfactoriamente. Los cinco escenarios (health + 4 de negocio) se ejecutaron correctamente contra la base `denuncias_jenkins_test`, con `Finished: SUCCESS` en las siete etapas del pipeline.
 
 ---
 
