@@ -707,4 +707,96 @@ Esta bitácora (`docs/QA-BDD-JENKINS.md`) es el documento oficial de la automati
 
 **Estado actual:** Etapa 2.4 completada. Jenkins validó por primera vez la integración completa de pruebas con `Finished: SUCCESS` en las siete etapas del pipeline, usando el commit `d282dab3b53ce3503c146e2cf1a56c20645b4be5` ("Integrar pruebas backend y protección de BD en Jenkins"), publicado en GitHub. La nueva etapa `Backend - node:test` ejecutó `npm test` mediante el lanzador `scripts/run-tests.mjs` contra la base exclusiva `denuncias_jenkins_test`, inyectando `DATABASE_URL_TEST` y `SESSION_SECRET` desde credenciales y restringiendo el guardia de BD con `TEST_DB_ALLOWED_DATABASES` y `TEST_DB_ALLOWED_USER`: 136 pruebas aprobadas, 0 fallidas, 0 canceladas, 0 omitidas, 35 suites, aproximadamente 13,44 segundos. Frontend Vitest: 14 archivos y 87 pruebas aprobadas, 0 fallos, aproximadamente 16,25 segundos. Cucumber: 1 escenario y 7 steps aprobados. Archivado de reportes y publicación del reporte HTML mediante HTML Publisher ejecutados correctamente. Etapa 1 de la hoja de ruta reducida (BDD Backend) completada localmente el 29/11/2026: 5 escenarios aprobados, 19 pasos aprobados, 0 advertencias de `Undefined parameter type`. Se mantienen como pendientes la integración en Jenkins de los nuevos escenarios BDD, la evaluación de Playwright E2E y la evaluación de las vulnerabilidades reportadas por `npm ci` (5 moderadas y 2 altas en backend, 1 alta en frontend), sin haber ejecutado `npm audit fix`.
 
-Pruebas automatizadas del backend (node:test): 12 suites de integración con protección de base de datos mediante `db-guard.js` y lanzador `run-tests.mjs` (ejecución secuencial `--test-concurrency=1`). Integración en Jenkins: completada y validada (`Finished: SUCCESS`). Cobertura con c8 medida en la ejecución local previa: statements 90,36 %, branches 83,49 %, functions 89,65 %, lines 90,36 %. Reportes de cobertura generados en formatos text, lcov y HTML. Escenarios adicionales de Cucumber: implementados localmente, pendiente de verificación en Jenkins. Playwright: pendiente.
+Pruebas automatizadas del backend (node:test): 12 suites de integración con protección de base de datos mediante `db-guard.js` y lanzador `run-tests.mjs` (ejecución secuencial `--test-concurrency=1`). Integración en Jenkins: completada y validada (`Finished: SUCCESS`). Cobertura con c8 medida en la ejecución local previa: statements 90,36 %, branches 83,49 %, functions 89,65 %, lines 90,36 %. Reportes de cobertura generados en formatos text, lcov y HTML. Escenarios adicionales de Cucumber: implementados localmente, pendiente de verificación en Jenkins. Playwright: infraestructura experimental creada pero sin validación funcional.
+
+---
+
+## 21. Estado final de la etapa QA — Cierre de Build #14
+
+### 1. Jenkins Build #14
+
+| Métrica | Valor |
+|---------|-------|
+| Estado | **SUCCESS** (`Finished: SUCCESS`) |
+| Build | #14 |
+| Commit | `2465294b96ce43f67502c715e1b41d4fea3e1bbc` |
+| Backend (node:test) | 136/136 pruebas pasadas, 35 suites |
+| Frontend (Vitest) | 87/87 pruebas pasadas, 14 archivos |
+| Cucumber (BDD) | 5 escenarios, 19 pasos, todo pasado |
+| Reportes | JSON archivado, HTML publicado |
+
+**Detalles del pipeline:**
+1. Checkout: descargó commit `2465294b...` desde GitHub
+2. Instalar dependencias Backend: `npm ci` completado
+3. Backend - node:test: 136 pruebas aprobadas (~13.44s)
+4. Frontend - Vitest: 87 pruebas aprobadas (~16.25s)
+5. BDD Cucumber: 5 escenarios, 19 steps, 0 fallos
+6. Archivar reportes: backend/bdd/reports/cucumber.json y cucumber.html archivados
+7. Publicar reporte HTML: HTML Publisher ejecutado correctamente
+
+### 2. Estado de Playwright E2E
+
+**Infraestructura creada (sin validar funcionalmente):**
+
+| Componente | Estado | Comentario |
+|------------|--------|------------|
+| `e2e/package.json` | ✅ Creado | Dependencias Playwright definidas |
+| `e2e/playwright.config.js` | ✅ Creado | Configuración básica |
+| `e2e/support/e2e-db.js` | ✅ Implementado | Pool independiente para `E2E_DATABASE_URL` |
+| `e2e/support/e2e-config.js` | ✅ Implementado | Sobrescribe `DATABASE_URL` con `E2E_DATABASE_URL` |
+| `e2e/support/e2e-server.js` | ✅ Implementado | Servidor Express dedicado para E2E |
+| `e2e/support/db-guard.js` | ✅ Implementado | Guardia contra escritura en bases no autorizadas |
+| Tests Playwright escritos | ❌ Pendiente | No hay archivos `.spec.js` ni features E2E |
+| Base de datos `denuncias_e2e` | ❌ Pendiente | No existe ni se ha validado |
+| Integración Jenkins | ❌ Pendiente | No hay etapas Playwright en el Jenkinsfile |
+
+**Cambios de backend para Playwright (pendientes de validación):**
+
+| Archivo | Cambio aplicado | Estado |
+|---------|-----------------|--------|
+| `backend/src/config/env.js` | Lógica para `E2E_MODE`, selección `E2E_DATABASE_URL`, rechazo `DATABASE_URL_TEST` | ✅ Implementado |
+| `backend/src/controllers/auth.controller.js` | Recibe `db` por inyección (no importa pool global) | ✅ Implementado |
+| `backend/src/routes/auth.routes.js` | Pasa `db` a `createAuthController` | ✅ Implementado |
+| `backend/src/app.js` | Pasa `db` a `createAuthRouter` | ✅ Implementado |
+
+**Riesgos identificados:**
+
+1. **e2e/ sin rastrear de Git:** El directorio completo no está versionado. Al incluirse accidentalmente, podría propagarse código no validado.
+2. **Sin pruebas ejecutadas:** La infraestructura está preparada pero no se ha verificado funcionamiento real.
+3. **Base de datos E2E inexistente:** `denuncias_e2e` no ha sido creada ni probada.
+
+### 3. Estado de Git (post-actualización)
+
+| Archivo/Directorio | Estado Git | Comentario |
+|-------------------|------------|------------|
+| `backend/src/config/env.js` | Modificado | ✅ Parte del aislamiento E2E |
+| `backend/src/app.js` | Modificado | ✅ Inyección de db |
+| `backend/src/routes/auth.routes.js` | Modificado | ✅ Paso de db |
+| `backend/src/controllers/auth.controller.js` | Modificado | ✅ Inyección db |
+| `backend/bdd/reports/cucumber.json` | Modificado | Reporte Build #14 |
+| `e2e/` | **Sin rastrear** | Infraestructura no validada, excluir de commits |
+| Archivos temporales (`_test_env*`) | Sin rastrear | Productos de auditoría, excluir |
+
+### 4. Qué se queda fuera de los resultados validados
+
+**Playwright queda EXPRESALEMENTE fuera de los resultados validados por Build #14.** La hoja de ruta original menciona Playwright como Etapa 3, pendiente:
+
+> - [ ] Considerar Playwright para pruebas de navegador en una segunda iteración (Etapa 3 de la hoja de ruta reducida).
+
+**Los siguientes elementos permanecen en estado experimental:**
+- Scripts en `e2e/`
+- Configuración E2E (`e2e-config.js`, `e2e-server.js`, `e2e-db.js`, `db-guard.js`)
+- Infraestructura Playwright (`package.json`, `playwright.config.js`)
+
+### 5. Próximos pasos documentados
+
+| Próxima actividad | Prioridad | Estado |
+|-------------------|-----------|--------|
+| Validar ejecución funcional de Playwright | 🔴 Alta | Pendiente |
+| Crear base de datos `denuncias_e2e` | 🔴 Alta | Pendiente |
+| Escribir tests E2E para ciudadanos | 🟡 Media | Pendiente |
+| Escribir tests E2E para moderadores | 🟡 Media | Pendiente |
+| Integrar Playwright en Jenkins | 🟢 Baja | Pendiente |
+| Ejecutar `npm audit fix` | 🟢 Baja | Pendiente |
+
+**Conclusión:** La validación oficial alcanzada corresponde a backend, frontend y BDD en Jenkins Build #14. Playwright queda como infraestructura experimental pendiente de una futura etapa de validación.
