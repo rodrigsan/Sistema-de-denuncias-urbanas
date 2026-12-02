@@ -223,9 +223,12 @@ proyecto_denuncias/
 │   │   └── run-tests.mjs                    # Lanzador secuencial de pruebas node:test
 │   ├── bdd/
 │   │   ├── features/
-│   │   │   └── health.feature               # Escenario Gherkin
+│   │   │   ├── health.feature               # Escenario Gherkin de health check
+│   │   │   ├── business.feature             # Cuatro escenarios de negocio para ciudadanos y moderadores
+│   │   │   └── business-extended.feature    # Cuatro escenarios adicionales de negocio extendidos (A–D)
 │   │   ├── step-definitions/
-│   │   │   └── health.steps.js              # Pasos de Cucumber
+│   │   │   ├── health.steps.js              # Pasos de Cucumber para health
+│   │   │   └── business.steps.js            # Step definitions de los escenarios de negocio
 │   │   ├── support/
 │   │   │   └── server.js                    # Ciclo de vida del servidor Express
 │   │   ├── cucumber.js                      # Configuración de Cucumber
@@ -376,6 +379,8 @@ Estos tres tipos de pruebas tienen propósitos distintos y no son equivalentes:
 ### Planificadas (pendientes de aprobación)
 - [x] Integrar en Jenkins los cuatro escenarios BDD de negocio implementados localmente (Etapa 2 de la hoja de ruta reducida).
 - [x] Verificar en Jenkins que los cinco escenarios BDD (health + 4 de negocio) sigan pasando tras la integración con `run-bdd.mjs`.
+- [ ] Integrar en Jenkins los nueve escenarios BDD (health + 4 de negocio originales + 4 extendidos A–D), validando contra la base `denuncias_jenkins_test`.
+- [ ] Verificar en Jenkins que los cuatro escenarios extendidos A–D pasen correctamente en el pipeline.
 - [ ] Considerar Playwright para pruebas de navegador en una segunda iteración (Etapa 3 de la hoja de ruta reducida).
 - [ ] Evaluar las vulnerabilidades reportadas por `npm ci`; no se ejecutó `npm audit fix`.
 
@@ -800,3 +805,51 @@ Pruebas automatizadas del backend (node:test): 12 suites de integración con pro
 | Ejecutar `npm audit fix` | 🟢 Baja | Pendiente |
 
 **Conclusión:** La validación oficial alcanzada corresponde a backend, frontend y BDD en Jenkins Build #14. Playwright queda como infraestructura experimental pendiente de una futura etapa de validación.
+
+---
+
+## 22. Validación local de escenarios BDD extendidos (9 escenarios, 31 pasos)
+
+### Implementación local
+
+**Archivo creado:**
+- `backend/bdd/features/business-extended.feature` — Cuatro escenarios adicionales de negocio con el tag `@business`.
+
+**Archivo modificado:**
+- `backend/bdd/step-definitions/business.steps.js` — Se añadieron las importaciones y pasos necesarios para los escenarios extendidos. Se corrigió la importación de `createFormalizedComplaint` para utilizar `harness.createFormalizedComplaint()` y se registró el ParameterType `otro` para eliminar la advertencia de Cucumber.
+
+**Escenarios implementados:**
+1. Ciudadano no puede consultar la denuncia de otro ciudadano por identificador (`GET /api/v1/complaints/:id`, 404 `COMPLAINT_NOT_FOUND`).
+2. Ciudadano puede pausar y reanudar el período de gracia de edición (`PUT .../edit-session/start` → `PAUSED_FOR_EDIT`; `POST .../edit-session/cancel` → `RUNNING`).
+3. Moderador aprueba una denuncia formalizada y le asigna una unidad municipal activa (`POST /api/v1/moderation/complaints/:id/approve`, 200 `ASSIGNED`).
+4. Moderador rechaza una denuncia y el ciudadano consulta el motivo del rechazo (`POST /api/v1/moderation/complaints/:id/reject`, 200 `REJECTED`; `GET /api/v1/citizens/complaints` con `rejectionReason`).
+
+### Validación local
+
+| Métrica | Valor |
+|---|---|
+| Comando ejecutado | `npm run test:bdd` desde `backend/` |
+| Escenarios ejecutados | 9 (health + 4 de negocio originales + 4 extendidos) |
+| Pasos ejecutados | 31 |
+| Hooks ejecutados | 1 |
+| Advertencias | 0 |
+| Código de salida | 0 |
+| Duración aproximada | 0,308 segundos |
+| Reporte JSON | `backend/bdd/reports/cucumber.json` |
+| Reporte HTML | `backend/bdd/reports/cucumber.html` |
+
+**Base de datos utilizada:** `denuncias_test` (local), usuario `denuncias_test`, mediante la variable de entorno `DATABASE_URL_TEST` configurada temporalmente en la sesión de PowerShell y eliminada tras la ejecución.
+
+### Diferenciación con Jenkins Build #14
+
+| Aspecto | Validación local (esta sección) | Jenkins Build #14 (Sección 20) |
+|---|---|---|
+| Escenarios | 9 | 5 |
+| Pasos | 31 | 19 |
+| Escenarios extendidos A–D | Incluidos | No incluidos |
+| Estado Jenkins | Pendiente de ejecución | `Finished: SUCCESS` |
+| Commit asociado | Ninguno (ejecución local) | `2465294b96ce43f67502c715e1b41d4fea3e1bbc` |
+
+### Pendiente
+
+- Ejecutar nuevamente en Jenkins para validar los 9 escenarios extendidos contra la base `denuncias_jenkins_test`.
