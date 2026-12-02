@@ -33,6 +33,12 @@ defineParameterType({
   transformer: (s) => s,
 });
 
+defineParameterType({
+  name: 'otro',
+  regexp: /[A-Za-z0-9_áéíóúñÁÉÍÓÚÑ -]+/,
+  transformer: (s) => s,
+});
+
 let baseUrl = null;
 let server = null;
 let catalog = null;
@@ -233,4 +239,184 @@ Then('la lista contiene exactamente una denuncia titulada {string}', function (t
   assert.ok(Array.isArray(body.complaints), 'el cuerpo no tiene lista de denuncias');
   const matches = body.complaints.filter((c) => c.title === title);
   assert.equal(matches.length, 1, `se esperaban exactamente 1 denuncia titulada "${title}", se encontraron ${matches.length}`);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: consultar la última denuncia creada por el ciudadano actual
+// ------------------------------------------------------------------
+When('el ciudadano {name} consulta su denuncia por identificador', async function (name) {
+  const jar = jarFor(name);
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para consultar');
+  const response = await fetch(`${baseUrl}/api/v1/complaints/${complaintId}`, {
+    headers: { Cookie: jar.header() },
+  });
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: ciudadano B consulta la denuncia almacenada de ciudadano A
+// ------------------------------------------------------------------
+When('el ciudadano {name} consulta la denuncia de {otro} por identificador', async function (name, otro) {
+  const jar = jarFor(name);
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para consultar');
+  const response = await fetch(`${baseUrl}/api/v1/complaints/${complaintId}`, {
+    headers: { Cookie: jar.header() },
+  });
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: iniciar sesión de edición de la última denuncia creada
+// ------------------------------------------------------------------
+When('el ciudadano {name} inicia la sesión de edición de su denuncia', async function (name) {
+  const jar = jarFor(name);
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para iniciar sesión de edición');
+  const response = await fetch(`${baseUrl}/api/v1/complaints/${complaintId}/edit-session/start`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Cookie: jar.header() },
+  });
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: cancelar sesión de edición de la última denuncia creada
+// ------------------------------------------------------------------
+When('el ciudadano {name} cancela la sesión de edición de su denuncia', async function (name) {
+  const jar = jarFor(name);
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para cancelar sesión de edición');
+  const response = await fetch(`${baseUrl}/api/v1/complaints/${complaintId}/edit-session/cancel`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: jar.header() },
+  });
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: obtener una unidad municipal activa por endpoint público
+// ------------------------------------------------------------------
+Given('un moderador autenticado', async function () {
+  const { jar, sub } = await harness.loginModerator();
+  const me = await (await fetch(`${baseUrl}/api/v1/auth/me`, {
+    headers: { Cookie: jar.header() },
+  })).json();
+  citizens.set('moderador', { jar, sub, userId: me.id });
+  currentCitizen = 'moderador';
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: moderador aprueba la última denuncia creada con unidad activa
+// ------------------------------------------------------------------
+When('el moderador aprueba la denuncia con unidad activa', async function () {
+  const jar = jarFor('moderador');
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para aprobar');
+
+  const unidadesResponse = await fetch(`${baseUrl}/api/v1/municipal-units`, {
+    headers: { Cookie: jar.header() },
+  });
+  assert.equal(unidadesResponse.status, 200, 'no se pudieron obtener unidades municipales');
+  const unidadesBody = await unidadesResponse.json();
+  assert.ok(Array.isArray(unidadesBody.municipalUnits), 'la respuesta no tiene lista de unidades');
+  assert.ok(unidadesBody.municipalUnits.length > 0, 'no hay unidades municipales activas');
+
+  const unidad = unidadesBody.municipalUnits[0];
+  assert.ok(unidad.id, 'la unidad seleccionada no tiene identificador');
+
+  const response = await fetch(
+    `${baseUrl}/api/v1/moderation/complaints/${complaintId}/approve`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: jar.header(),
+      },
+      body: JSON.stringify({ municipalUnitId: unidad.id }),
+    }
+  );
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+  this.lastAssignedUnitCode = unidad.code;
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: moderador rechaza la última denuncia creada con motivo
+// ------------------------------------------------------------------
+When('el moderador rechaza la denuncia con motivo {string}', async function (reason) {
+  const jar = jarFor('moderador');
+  const complaintId = this.lastComplaintId;
+  assert.ok(complaintId, 'no se almacenó un identificador de denuncia para rechazar');
+
+  const response = await fetch(
+    `${baseUrl}/api/v1/moderation/complaints/${complaintId}/reject`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: jar.header(),
+      },
+      body: JSON.stringify({ rejectionReason: reason }),
+    }
+  );
+  this.lastResponse = response;
+  this.lastBody = await getJson(response);
+  this.lastRejectionReason = reason;
+  this.lastRejectedComplaintId = complaintId;
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: el cuerpo tiene gracia con estado {string} (sin comprobar segundos)
+// ------------------------------------------------------------------
+Then('el cuerpo tiene gracia con estado {string}', function (expectedState) {
+  const body = this.lastBody;
+  assert.ok(body, 'el cuerpo de respuesta no es JSON válido');
+  assert.ok(body.grace, 'el cuerpo no tiene campo grace');
+  assert.equal(body.grace.state, expectedState);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: ciudadano registra y formaliza una denuncia usando el helper existente
+// (el helper crea la denuncia por HTTP, acelera su formalización internamente y
+// devuelve el objeto ya formalizado; todo el arrange es a través del harness)
+// ------------------------------------------------------------------
+When('el ciudadano {name} registra y formaliza una denuncia válida con título {string}', async function (name, title) {
+  const jar = jarFor(name);
+  const complaint = await harness.createFormalizedComplaint(jar, validComplaintPayload({ title }));
+  assert.ok(complaint, 'el helper no devolvió la denuncia formalizada');
+  assert.ok(complaint.id, 'la denuncia formalizada no tiene identificador');
+  this.lastComplaintId = complaint.id;
+  this.lastResponse = { status: 200 };
+  this.lastBody = complaint;
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: verifica unidad asignada contra la obtenida del endpoint público
+// ------------------------------------------------------------------
+Then('el cuerpo tiene unidad asignada con código obtenido del endpoint público', function () {
+  const body = this.lastBody;
+  assert.ok(body, 'el cuerpo de respuesta no es JSON válido');
+  assert.ok(body.assignedUnit, 'el cuerpo no tiene unidad asignada');
+  assert.ok(this.lastAssignedUnitCode, 'no se obtuvo un código de unidad del endpoint público');
+  assert.equal(body.assignedUnit.code, this.lastAssignedUnitCode);
+});
+
+// ------------------------------------------------------------------
+// Paso nuevo: la denuncia rechazada aparece con el motivo esperado en Mis Denuncias
+// ------------------------------------------------------------------
+Then('la denuncia rechazada tiene el motivo {string}', function (expectedReason) {
+  const body = this.lastBody;
+  assert.ok(body, 'el cuerpo de respuesta no es JSON válido');
+  assert.ok(Array.isArray(body.complaints), 'el cuerpo no tiene lista de denuncias');
+  assert.ok(this.lastRejectedComplaintId, 'no se almacenó el identificador de la denuncia rechazada');
+  const found = body.complaints.find((c) => c.id === this.lastRejectedComplaintId);
+  assert.ok(found, `no se encontró la denuncia rechazada ${this.lastRejectedComplaintId} en Mis Denuncias`);
+  assert.equal(found.status, 'REJECTED', 'la denuncia no tiene estado REJECTED en Mis Denuncias');
+  assert.equal(found.rejectionReason, expectedReason, 'el motivo de rechazo no coincide');
 });
